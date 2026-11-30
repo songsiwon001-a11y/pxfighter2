@@ -186,10 +186,10 @@ const BOTN = ['번개', '터보', '초코', '마루', '바람', '로켓', '쿠�
 /* 오픈월드 (서울 중구 모식도, 단위 m, +z = 남쪽) */
 const OW = { x0: -1000, x1: 1000, z0: -600, z1: 1400 };
 const ROAD_X = [-600, -200, 200, 600], ROAD_Z = [-80, 300, 700, 1100], RW = 13, STREAM_Z = -330;
-const BASE = { red: [-600, 300], blue: [600, 300] }, FLAG_C = [0, 300], BOMB_T = 9;
+const BASE = { red: [-600, 300], blue: [600, 300] }, FLAG_C = [0, 300], BOMB_T = 20;
 const OPEN_GM = new Set(['ctf', 'hot', 'tag']);
 const GM = { race: '레이스', coin: '코인 러시', ctf: '깃발 쟁탈', hot: '폭탄 돌리기', tag: '술래잡기' };
-const GMT = { coin: 120, ctf: 150, tag: 120, hot: 1e9 };
+const GMT = { coin: 120, ctf: 180, tag: 120, hot: 180 }; // 깃발 쟁탈 · 폭탄 돌리기 3분 제한
 const FCOL = [0xe53935, 0x1e88e5, 0xffd23f];
 const NOIN = { thr: 0, brk: 0, steer: 0, boost: 0, drift: 0, throw: 0 };
 let OBS = [];
@@ -603,6 +603,8 @@ function mk(key, f) { return mC[key] || (mC[key] = f(new MB()).build()); }
 const flagM = (t, carry) => mk('f' + t + (carry ? 'c' : ''), m => { const c = C(FCOL[t]), H = carry ? 2.2 : 6.4, s = carry ? .5 : 1; m.box(0, H / 2, 0, .22, H, .22, C(0xeeeeee)); m.box(0, H - .9 * s, 1.1 * s, .12, 1.8 * s, 2.2 * s, c); m.sph(0, H + .2, 0, .25, .25, .25, 6, C(0xffd23f)); return m; });
 const bombM = () => mk('bomb', m => { m.sph(0, 0, 0, .7, .7, .7, 10, C(0x1b1b1b)); m.cyl(0, .8, 0, .14, .5, 6, C(0xff9800), 1); m.sph(0, 1.1, 0, .2, .2, .2, 6, C(0xffeb3b)); return m; });
 const projM = () => mk('pj', m => { m.sph(0, 0, 0, .45, .45, .45, 8, C(0xffe14d)); return m; });
+const teamRing = t => mk('ring' + t, m => { m.cyl(0, .12, 0, 2.6, .08, 18, C(FCOL[t]), 1); return m; });
+const teamBeacon = t => mk('beam' + t, m => { m.cyl(0, 2.6, 0, .22, 4.2, 8, C(FCOL[t]), 1); m.cone(0, 4.7, 0, .55, .9, 8, C(FCOL[t])); return m; });
 const coinM = () => mk('c', m => { m.cyl(0, 0, 0, 1.1, .25, 12, C(0xffd23f), 0); m.cyl(0, 0, 0, .7, .3, 10, C(0xfff1a0), 0); return m; });
 
 /* ---------------------------------------------------------------- game state */
@@ -639,6 +641,8 @@ function nearest(k, pred) {
   return best;
 }
 const enemyOf = (k, o) => G.gm === 'ctf' ? o.team !== k.team : true;
+const teamOn = () => G.gm === 'ctf' && G.open;
+const kcol = k => teamOn() ? k.team : k.color; // 깃발 쟁탈은 팀 색(0=레드, 1=블루)으로 표시
 function botTarget(k) {
   let tx = FLAG_C[0], tz = FLAG_C[1];
   if (G.gm === 'ctf') {
@@ -666,7 +670,7 @@ function botInput(k, dt) {
     const en = nearest(k, o => enemyOf(k, o));
     if (en && k.ammo > 0 && k.thCD <= 0) {
       const dd = Math.hypot(en.x - k.x, en.z - k.z), fw = Math.abs(wrap(Math.atan2(en.x - k.x, en.z - k.z) - k.a));
-      if (dd < 40 && fw < .15 && Math.random() < .03) throwIt = 1;
+      if (dd < 40 && fw < .15 && Math.random() < (k.it ? .1 : .03)) throwIt = 1;
     }
     return { thr: ad < .9 && k.sp < MAXSP * k.skill * .85 ? 1 : 0, brk: ad > 1.5 && k.sp > 22 ? 1 : 0, steer: clamp(d * 3, -1, 1), boost: 0, drift: 0, throw: throwIt };
   }
@@ -790,8 +794,12 @@ function applyHit(vid, fid, key) {
   if (NET.active && !NET.host) return; // 점수·소유권 판정은 방장이 처리
   if (!th || th === v || th.out) return;
   if (G.gm === 'ctf' && v.flag) { dropFlag(v); th.pts += 1; evt(`💥 ${th.name}이 ${v.name}의 깃발을 떨어뜨렸어요!`); }
-  else if (G.gm === 'hot' && v.it) { v.it = false; th.it = true; th.bt = BOMB_T; evt(`💣 ${th.name}이 폭탄을 빼앗았어요!`); }
-  else if (G.gm === 'tag' && v.it) { th.pts += 3; evt(`🎯 ${th.name} 술래 명중 +3`); }
+  // 폭탄/술래를 든 사람이 쏘아 맞히면, 맞은 사람이 새 폭탄 보유자 · 술래가 된다
+  else if ((G.gm === 'hot' || G.gm === 'tag') && th.it && !v.it) {
+    th.it = false; v.it = true; v.bt = BOMB_T; v.xf = 1.2; // xf: 맞은 직후 즉시 되돌려받지 않도록 잠깐 보호
+    if (G.gm === 'hot') evt(`💣 ${th.name} → ${v.name} 폭탄 전달!`);
+    else { th.pts += 3; evt(`🎯 ${th.name} 명중! ${v.name}이(가) 술래 +3`); }
+  }
 }
 function updateProjs(dt) {
   for (const p of G.projs) {
@@ -860,7 +868,7 @@ function updateResult() {
   const el = $('#resList'); el.innerHTML = '';
   ranked().forEach((k, i) => {
     const d = document.createElement('div'); d.className = 'item';
-    d.innerHTML = `<span><span class="dot" style="background:#${hex(KC[k.color])}"></span>${i + 1}. ${esc(k.name)}${k === G.me ? ' (나)' : ''}</span><span class="tag ${k.fin ? 'ok' : ''}">${resLabel(k)}</span>`;
+    d.innerHTML = `<span><span class="dot" style="background:#${hex(KC[kcol(k)])}"></span>${i + 1}. ${esc(k.name)}${k === G.me ? ' (나)' : ''}</span><span class="tag ${k.fin ? 'ok' : ''}">${resLabel(k)}</span>`;
     el.appendChild(d);
   });
 }
@@ -936,7 +944,7 @@ function modeStep(dt) {
     } else if (f.cd <= 0) {
       for (const k of live) if (d2(k, f) < 49) { f.carrier = k; k.flag = true; evt(`🚩 ${k.name} 깃발 획득!`); break; }
     }
-    if (G.ts[0] >= 3 || G.ts[1] >= 3 || G.raceT >= G.dur) endMode();
+    if (G.raceT >= G.dur) endMode();
   } else if (G.gm === 'hot') {
     for (const k of G.karts) if (k.xf > 0) k.xf -= dt;
     let live = alive();
@@ -958,7 +966,7 @@ function modeStep(dt) {
       }
     }
     for (const k of alive()) k.pts += dt;
-    if (alive().length <= 1) endMode();
+    if (alive().length <= 1 || G.raceT >= G.dur) endMode();
   } else if (G.gm === 'tag') {
     for (const k of G.karts) if (k.xf > 0) k.xf -= dt;
     const live = alive();
@@ -1049,7 +1057,7 @@ function render(now, dt) {
     if (k.gone || k.out) continue;
     k.vyaw = (k.vyaw || 0) + ((k.drift || 0) * .3 - (k.vyaw || 0)) * Math.min(1, dt * 10);
     const M = modelY(k.x, 0, k.z, k.a + k.vyaw + (k.stun > 0 ? now / 120 : 0));
-    ms.push([k, M]); drawMesh(kartMesh(k.color, k.kt), M);
+    ms.push([k, M]); drawMesh(kartMesh(kcol(k), k.kt), M);
   }
   // 깃발 (중앙 1개 / 운반 중이면 운반자에게 붙음)
   if (G.flag) {
@@ -1064,10 +1072,12 @@ function render(now, dt) {
   const SM = [1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, 0, .16, 0, 1];
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
   gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-  gl.uniform1f(uSh, 1); for (const [k, M] of ms) drawMesh(kartMesh(k.color, k.kt), mul(SM, M));
+  gl.uniform1f(uSh, 1); for (const [k, M] of ms) drawMesh(kartMesh(kcol(k), k.kt), mul(SM, M));
   gl.uniform1f(uSh, 0); gl.disable(gl.STENCIL_TEST); gl.depthMask(true); gl.uniform1f(uMat, 2);
   // 발광 요소 (부스트 불꽃, 드리프트 스파크, 투사체)
   for (const [k, M] of ms) { if (k.boosting) drawMesh(getFlame(), M); const lv = dLevel(k); if (lv && ((now / 70 | 0) & 1)) drawMesh(sparkMesh(lv - 1), M); }
+  // 팀전: 발밑 링 + 머리 위 기둥으로 팀을 한눈에 표시
+  if (teamOn()) for (const [k, M] of ms) { drawMesh(teamRing(k.team), modelY(k.x, 0, k.z, 0)); drawMesh(teamBeacon(k.team), modelY(k.x, 0, k.z, 0)); }
   for (const p of G.projs) drawMesh(projM(), modelY(p.x, 1.2, p.z, 0));
   gl.disable(gl.BLEND);
   drawHud(now);
@@ -1099,7 +1109,7 @@ function drawHud(now) {
     const d = Math.hypot(k.x - me.x, k.z - me.z); if (d > 160) continue;
     const ic = k.it ? (G.gm === 'hot' ? '💣 ' : '😈 ') : k.flag ? '🚩 ' : '';
     ctx.fillStyle = 'rgba(0,0,0,.55)'; const tw = ctx.measureText(ic + k.name).width + 12; ctx.fillRect(p[0] - tw / 2, p[1] - 14, tw, 18);
-    ctx.fillStyle = '#' + hex(KC[k.color]); ctx.fillText(ic + k.name, p[0], p[1]);
+    ctx.fillStyle = '#' + hex(KC[kcol(k)]); ctx.fillText(ic + k.name, p[0], p[1]);
   }
   // 순위 / 바퀴 / 시간
   const rk = ranked(), pos = rk.indexOf(me) + 1, lap = tr ? clamp(Math.floor(Math.max(0, me.tot) / N) + 1, 1, G.laps) : 1;
@@ -1109,6 +1119,7 @@ function drawHud(now) {
   ctx.font = 'italic 800 24px sans-serif'; ctx.strokeText('/ ' + rk.length, 30 + pw, 76); ctx.fillText('/ ' + rk.length, 30 + pw, 76);
   ctx.font = '800 22px sans-serif'; const lt = G.gm === 'race' ? `LAP ${lap}/${G.laps}` : GM[G.gm]; ctx.strokeText(lt, 22, 108); ctx.fillText(lt, 22, 108);
   const tt = fmt(Math.max(0, G.raceT)); ctx.font = '700 18px sans-serif'; ctx.strokeText(tt, 22, 134); ctx.fillText(tt, 22, 134);
+  if (teamOn()) { const tl = me.team ? '🔵 블루팀' : '🔴 레드팀'; ctx.font = '900 20px sans-serif'; ctx.fillStyle = '#' + hex(KC[me.team]); ctx.strokeText(tl, 22, 162); ctx.fillText(tl, 22, 162); }
   // 속도
   ctx.textAlign = 'right'; ctx.font = 'italic 900 44px sans-serif'; const sp = Math.round(Math.abs(me.sp) * 3.6) + '';
   ctx.strokeText(sp, W - 70, H - 64); ctx.fillText(sp, W - 70, H - 64);
@@ -1139,7 +1150,7 @@ function drawHud(now) {
   }
   for (const k of G.karts) {
     if (k.gone || k.out) continue;
-    ctx.fillStyle = '#' + hex(KC[k.color]); ctx.beginPath(); ctx.arc(mx(k.x), my(k.z), k === me ? 5 : 3.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#' + hex(KC[kcol(k)]); ctx.beginPath(); ctx.arc(mx(k.x), my(k.z), k === me ? 5 : 3.5, 0, 7); ctx.fill();
     if (k === me) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
   }
   if (G.flag) { ctx.fillStyle = '#ffd23f'; ctx.fillRect(mx(G.flag.x) - 4, my(G.flag.z) - 4, 8, 8); }
@@ -1164,8 +1175,8 @@ function drawHud(now) {
   if (me.fin && !G.resultOn) big('FINISH!', H * .3, '#fff', 40);
   if (open) {
     if (me.out) big('💀 탈락! 관전 중', H * .3, '#ff8a80', 36);
-    else if (G.gm === 'hot' && me.it) big(`💣 폭탄 보유! ${Math.max(0, me.bt).toFixed(1)}초`, H * .22, '#ff5252', 30);
-    else if (G.gm === 'tag' && me.it) big('😈 술래! 도망가는 카트를 박으세요', H * .22, '#ff8a80', 24);
+    else if (G.gm === 'hot' && me.it) big(`💣 폭탄 보유! ${Math.max(0, me.bt).toFixed(1)}초 · Space로 쏴서 넘기기`, H * .22, '#ff5252', 26);
+    else if (G.gm === 'tag' && me.it) big('😈 술래! Space로 쏴서 맞히면 그 사람이 술래', H * .22, '#ff8a80', 24);
     else if (G.gm === 'ctf' && me.flag) big('🚩 깃발 운반 중! 우리 기지로!', H * .22, '#ffd23f', 24);
     if (me.stun > 0) big('💫 기절!', H * .45, '#ffffff', 40);
     ctx.textAlign = 'left'; ctx.font = '800 16px sans-serif'; ctx.lineWidth = 4; ctx.fillStyle = '#fff';
