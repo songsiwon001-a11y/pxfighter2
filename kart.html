@@ -180,7 +180,7 @@ const KT = [
   { n: '로켓', d: '미친 최고속 / 느린 가속', sp: 1.14, ac: .78, st: .82, gr: 1.1 },
   { n: '트럭', d: '묵직해서 박치기에 강함', sp: .97, ac: .85, st: .8, gr: 1.2, ms: 1.6 },
   { n: '미니', d: '작고 날렵한 기동성', sp: .92, ac: 1.15, st: 1.2, gr: .8 },
-  { n: '슈퍼카', d: '부스터 무한 · 최고속 매우 빠름 / 조작 까다로움', sp: 1, ac: 1.1, st: .85, gr: 1.1, super: true }
+  { n: '슈퍼카', d: '부스터 무한 · 최고속 매우 빠름 / 조작 까다로움', sp: 1, ac: 1.1, st: .85, gr: 1.1, super: true, hidden: true }
 ];
 const BOTN = ['번개', '터보', '초코', '마루', '바람', '로켓', '쿠키', '별이', '다람', '호랑'];
 
@@ -635,7 +635,7 @@ addEventListener('keydown', e => {
   K[e.code] = 1;
   // 치트: 카트 선택 화면(대기 중)에서 I+L+M 동시 입력 → 슈퍼카 선택
   if (G.state === 'idle' && K.KeyI && K.KeyL && K.KeyM && !G.cheatDown && (e.code === 'KeyI' || e.code === 'KeyL' || e.code === 'KeyM')) {
-    G.cheatDown = true; ME.kart = 6; saveME(); kartPicker(); toast('🏎️ 치트 적용! 슈퍼카 선택');
+    G.cheatDown = true; ME.cheat = true; ME.kart = 6; saveME(); kartPicker(); toast('🏎️ 치트 적용! 슈퍼카 선택');
   }
   if (e.code === 'KeyM' && !e.repeat && !(K.KeyI && K.KeyL) && !/INPUT|SELECT/.test((document.activeElement || {}).tagName || '')) toggleMic();
   if (G.state !== 'idle' && (e.ctrlKey || e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'KeyR')) e.preventDefault();
@@ -887,7 +887,7 @@ function startRace(mapId, list, mode) {
 }
 function startSolo() {
   const s = G.solo, used = new Set([ME.color]), list = [];
-  for (let b = 0; b < s.bots; b++) { let c; do { c = Math.random() * KC.length | 0; } while (used.has(c) && used.size < KC.length); used.add(c); list.push({ id: 'b' + b, name: BOTN[b % BOTN.length], color: c, kt: Math.random() * KT.length | 0, local: true, bot: true }); }
+  for (let b = 0; b < s.bots; b++) { let c; do { c = Math.random() * KC.length | 0; } while (used.has(c) && used.size < KC.length); used.add(c); list.push({ id: 'b' + b, name: BOTN[b % BOTN.length], color: c, kt: Math.random() * 6 | 0, local: true, bot: true }); }
   list.push({ id: 'me', name: ME.name, color: ME.color, kt: ME.kart | 0, local: true });
   G.gm = s.gm || 'race'; G.laps = G.gm === 'race' ? s.laps : 1e9;
   startRace(OPEN_GM.has(G.gm) ? 4 : s.map, list, 'solo');
@@ -1255,7 +1255,7 @@ function colorPicker() {
 }
 function kartPicker() {
   const el = $('#kartTypes'); el.innerHTML = '';
-  KT.forEach((t, i) => { const b = document.createElement('button'); b.className = 'mp' + (ME.kart === i ? ' sel' : ''); b.style.background = '#2a3157'; b.innerHTML = `<b>${t.n}</b><small>${t.d}</small>`; b.onclick = () => { ME.kart = i; saveME(); kartPicker(); }; el.appendChild(b); });
+  KT.forEach((t, i) => { if (t.hidden && !ME.cheat) return; const b = document.createElement('button'); b.className = 'mp' + (ME.kart === i ? ' sel' : ''); b.style.background = '#2a3157'; b.innerHTML = `<b>${t.n}</b><small>${t.d}</small>`; b.onclick = () => { ME.kart = i; saveME(); kartPicker(); }; el.appendChild(b); });
 }
 $('#name').value = ME.name; colorPicker(); ME.kart = ME.kart | 0; kartPicker();
 $('#name').onchange = saveME;
