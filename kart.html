@@ -187,7 +187,7 @@ const BOTN = ['번개', '터보', '초코', '마루', '바람', '로켓', '쿠�
 /* 오픈월드 (서울 중구 모식도, 단위 m, +z = 남쪽) */
 const OW = { x0: -1000, x1: 1000, z0: -600, z1: 1400 };
 const ROAD_X = [-600, -200, 200, 600], ROAD_Z = [-80, 300, 700, 1100], RW = 13, STREAM_Z = -330;
-const BASE = { red: [-600, 300], blue: [600, 300] }, FLAG_C = [0, 300], BOMB_T = 20;
+const BASE = { red: [-600, 300], blue: [600, 300] }, FLAG_C = [0, 300], BOMB_T = 180;
 const OPEN_GM = new Set(['ctf', 'hot', 'tag']);
 const GM = { race: '레이스', coin: '코인 러시', ctf: '깃발 쟁탈', hot: '폭탄 돌리기', tag: '술래잡기' };
 const GMT = { coin: 120, ctf: 180, tag: 120, hot: 180 }; // 깃발 쟁탈 · 폭탄 돌리기 3분 제한
@@ -777,7 +777,7 @@ function stepRemote(k, dt, now) {
   const g = Math.min(1, dt * 14); k.x += (ex - k.x) * g; k.z += (ez - k.z) * g; k.a += wrap(k.ta - k.a) * g;
   if (now - k.last > 5000 && G.state === 'race') k.gone = true;
 }
-const score = k => G.gm !== 'race' ? (k.pts || 0) : (k.fin ? 1e9 - k.fin : k.tot);
+const score = k => G.gm !== 'race' ? (k.loser ? -1 : (k.pts || 0)) : (k.fin ? 1e9 - k.fin : k.tot);
 function ranked() { return G.karts.filter(k => !k.gone).sort((a, b) => score(b) - score(a)); }
 
 /* ---------------------------------------------------------------- 투사체 & 명중 */
@@ -896,7 +896,7 @@ function onMeFinish() { G.resultOn = true; $('#bAgain').style.display = G.mode =
 function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
 function resLabel(k) {
   if (G.gm === 'race') return k.fin ? fmt(k.fin) : '주행 중';
-  if (G.gm === 'hot') return Math.floor(k.pts) + '초 생존';
+  if (G.gm === 'hot') return k.loser ? '💣 폭탄 들고 종료' : Math.floor(k.pts) + '초 생존';
   return Math.floor(k.pts) + '점';
 }
 function updateResult() {
@@ -944,13 +944,14 @@ const snap = () => ({
   it: G.karts.findIndex(k => k.it && !k.out && !k.gone), b: holderBT(),
   p: G.karts.map(k => Math.round((k.pts || 0) * 10) / 10),
   o: G.karts.map(k => k.out ? 1 : 0),
+  l: G.karts.findIndex(k => k.loser),
   f: G.flag ? { c: G.flag.carrier ? G.karts.indexOf(G.flag.carrier) : -1, x: Math.round(G.flag.x), z: Math.round(G.flag.z) } : null,
   c: (G.coins || []).map(c => [Math.round(c.x), Math.round(c.z), c.on ? 1 : 0])
 });
 function applySnap(m) {
   if (G.state === 'idle' || G.gm === 'race') return;
   G.ts = m.ts;
-  G.karts.forEach((k, i) => { if (m.p[i] !== undefined) k.pts = m.p[i]; k.out = !!m.o[i]; k.it = i === m.it; });
+  G.karts.forEach((k, i) => { if (m.p[i] !== undefined) k.pts = m.p[i]; k.out = !!m.o[i]; k.it = i === m.it; k.loser = i === m.l; });
   const hb = m.it >= 0 ? G.karts[m.it] : null; if (hb) hb.bt = m.b;
   if (G.flag && m.f) {
     const c = m.f.c >= 0 ? G.karts[m.f.c] : null;
@@ -1003,7 +1004,8 @@ function modeStep(dt) {
       }
     }
     for (const k of alive()) k.pts += dt;
-    if (alive().length <= 1 || G.raceT >= G.dur) endMode();
+    if (G.raceT >= G.dur) { const hk = alive().find(k => k.it); if (hk) hk.loser = true; endMode(); } // 종료 시 폭탄 보유자는 꼴찌
+    else if (alive().length <= 1) endMode();
   } else if (G.gm === 'tag') {
     for (const k of G.karts) if (k.xf > 0) k.xf -= dt;
     const live = alive();
