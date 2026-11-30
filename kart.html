@@ -179,7 +179,8 @@ const KT = [
   { n: '머슬카', d: '최고속 빠름 / 코너 둔함', sp: 1.08, ac: .95, st: .88, gr: 1 },
   { n: '로켓', d: '미친 최고속 / 느린 가속', sp: 1.14, ac: .78, st: .82, gr: 1.1 },
   { n: '트럭', d: '묵직해서 박치기에 강함', sp: .97, ac: .85, st: .8, gr: 1.2, ms: 1.6 },
-  { n: '미니', d: '작고 날렵한 기동성', sp: .92, ac: 1.15, st: 1.2, gr: .8 }
+  { n: '미니', d: '작고 날렵한 기동성', sp: .92, ac: 1.15, st: 1.2, gr: .8 },
+  { n: '슈퍼카', d: '부스터 무한 · 최고속 매우 빠름 / 조작 까다로움', sp: 1, ac: 1.1, st: .85, gr: 1.1, super: true }
 ];
 const BOTN = ['번개', '터보', '초코', '마루', '바람', '로켓', '쿠키', '별이', '다람', '호랑'];
 
@@ -584,6 +585,12 @@ function kartAlt(ci, kt) {
     m.box(0, .8, 2.1, 2.3, .4, .3, sv); m.box(0, 2.5, -1.4, 2.0, .1, .1, dk);
     for (const sx of [-1, 1]) { m.box(sx * .8, 2.65, .8, .3, .2, .5, C(0xffd23f)); m.box(sx * .7, 1.0, 2.0, .4, .25, .08, hl); }
     wh(-1.3, 1.4, .75, .8); wh(1.3, 1.4, .75, .8); wh(-1.3, -1.3, .75, .8); wh(1.3, -1.3, .75, .8);
+  } else if (kt === 6) { // 슈퍼카 (미니 변신형): 낮고 긴 쐐기 바디 + 큰 리어윙
+    m.box(0, .45, .1, 1.9, .3, 3.8, c); m.box(0, .72, -.2, 1.5, .26, 1.6, c); m.box(0, .58, 2.4, 1.3, .24, 1.2, c);
+    m.box(0, .95, -.3, 1.2, .18, 1.1, glc); m.box(0, .72, .3, 1.8, .06, 2.4, hl);
+    m.box(0, 1.2, -2.0, 1.9, .08, .6, dk); for (const sx of [-1, 1]) m.box(sx * .8, 1.0, -2.0, .1, .5, .1, dk);
+    m.box(0, 1.15, -1.95, 1.7, .05, .5, c);
+    wh(-1.0, 1.35, .5, .45); wh(1.0, 1.35, .5, .45); wh(-1.05, -1.35, .6, .55); wh(1.05, -1.35, .6, .55);
   } else { // 미니
     m.sph(0, .95, 0, .95, .7, 1.6, 12, c); m.box(0, .5, 0, 1.4, .3, 2.6, dk); head(1.55, -.1);
     for (const sx of [-1, 1]) m.sph(sx * .5, .9, 1.5, .2, .2, .2, 6, hl);
@@ -626,11 +633,15 @@ function loadMap(id) {
 const K = {};
 addEventListener('keydown', e => {
   K[e.code] = 1;
-  if (e.code === 'KeyM' && !e.repeat && !/INPUT|SELECT/.test((document.activeElement || {}).tagName || '')) toggleMic();
+  // 치트: 카트 선택 화면(대기 중)에서 I+L+M 동시 입력 → 슈퍼카 선택
+  if (G.state === 'idle' && K.KeyI && K.KeyL && K.KeyM && !G.cheatDown && (e.code === 'KeyI' || e.code === 'KeyL' || e.code === 'KeyM')) {
+    G.cheatDown = true; ME.kart = 6; saveME(); kartPicker(); toast('🏎️ 치트 적용! 슈퍼카 선택');
+  }
+  if (e.code === 'KeyM' && !e.repeat && !(K.KeyI && K.KeyL) && !/INPUT|SELECT/.test((document.activeElement || {}).tagName || '')) toggleMic();
   if (G.state !== 'idle' && (e.ctrlKey || e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'KeyR')) e.preventDefault();
   if (G.state !== 'idle') { if (e.code === 'KeyR') resetKart(); if (e.code === 'Escape') exitRace(); }
 });
-addEventListener('keyup', e => { K[e.code] = 0; });
+addEventListener('keyup', e => { K[e.code] = 0; if (!(K.KeyI && K.KeyL && K.KeyM)) G.cheatDown = false; });
 addEventListener('blur', () => { for (const k in K) K[k] = 0; });
 function readInput() {
   return { thr: K.ArrowUp ? 1 : 0, brk: K.ArrowDown ? 1 : 0, steer: (K.ArrowLeft ? 1 : 0) - (K.ArrowRight ? 1 : 0), boost: (K.ControlLeft || K.ControlRight) ? 1 : 0, drift: (K.ShiftLeft || K.ShiftRight) ? 1 : 0, throw: K.Space ? 1 : 0 };
@@ -719,14 +730,14 @@ function stepKart(k, dt) {
   if (k.stun > 0) k.stun = Math.max(0, k.stun - dt);
   const inp = k.stun > 0 ? NOIN : (k.bot || k.auto) ? botInput(k, dt) : readInput();
   let bo = false;
-  if (inp.boost && k.gauge > 0 && (k.boosting || k.gauge > .12)) { bo = true; k.gauge = Math.max(0, k.gauge - dt / 2.4); }
+  if (inp.boost && (k.super || (k.gauge > 0 && (k.boosting || k.gauge > .12)))) { bo = true; if (!k.super) k.gauge = Math.max(0, k.gauge - dt / 2.4); }
   k.boosting = bo;
   const fx = Math.sin(k.a), fz = Math.cos(k.a), slip = Math.abs(k.vx * fz - k.vz * fx);
   if (!bo) k.gauge = Math.min(1, k.gauge + dt * (.045 + (k.drift ? .12 : 0) + (slip > 8 && k.sp > 20 ? .09 : 0)));
   let off;
   if (open) off = !onRoad(k.x, k.z);
   else { const tr = G.tr, i = k.idx, lat = (k.x - tr.cx[i]) * tr.nx[i] + (k.z - tr.cz[i]) * tr.nz[i]; off = Math.abs(lat) > tr.hw + 1.6; }
-  const cap = MAXSP * T.sp * (bo ? 1.45 : (off ? (open ? .7 : .5) : 1)) * (k.kick > 0 ? 1.2 : 1) * (k.flag ? .92 : 1);
+  const cap = MAXSP * T.sp * (bo ? 1.45 : (off ? (open ? .7 : .5) : 1)) * (k.kick > 0 ? 1.2 : 1) * (k.flag ? .92 : 1) * (k.super ? 1.35 : 1);
   if (k.kick > 0) k.sp += 55 * dt;
   if (inp.thr) k.sp += (bo ? 75 : 26 * T.ac) * dt;
   else if (inp.brk) k.sp -= (k.sp > 0 ? 65 : 22) * dt;
@@ -783,22 +794,47 @@ function hitKart(p, k) {
 }
 function dropFlag(c) {
   const f = G.flag; if (!f || f.carrier !== c) return;
-  f.carrier = null; c.flag = false; f.x = clamp(c.x, OW.x0 + 6, OW.x1 - 6); f.z = clamp(c.z, OW.z0 + 6, OW.z1 - 6); f.cd = 1.5;
+  f.carrier = null; c.flag = false; f.x = clamp(c.x, OW.x0 + 6, OW.x1 - 6); f.z = clamp(c.z, OW.z0 + 6, OW.z1 - 6); f.cd = 0; // 떨어진 자리에서 바로 주울 수 있음
 }
-function applyHit(vid, fid, key) {
+function applyHit(vid, fid, key, bump) {
   if (key) { if (G.hitSeen.has(key)) return; G.hitSeen.add(key); }
   const v = G.karts.find(k => k.id === vid), th = G.karts.find(k => k.id === fid);
   if (!v || v.out || v.gone) return;
-  v.stun = 1.2;
-  if (v === G.me) toast('💫 맞았어요! 잠시 기절');
+  v.stun = bump ? .8 : 1.2;
+  if (v === G.me) toast(bump ? '💥 세게 부딪혔어요!' : '💫 맞았어요! 잠시 기절');
   if (NET.active && !NET.host) return; // 점수·소유권 판정은 방장이 처리
   if (!th || th === v || th.out) return;
-  if (G.gm === 'ctf' && v.flag) { dropFlag(v); th.pts += 1; evt(`💥 ${th.name}이 ${v.name}의 깃발을 떨어뜨렸어요!`); }
+  if (G.gm === 'ctf' && v.flag) { dropFlag(v); if (!bump) th.pts += 1; evt(`💥 ${th.name}이 ${v.name}의 깃발을 떨어뜨렸어요!`); }
   // 폭탄/술래를 든 사람이 쏘아 맞히면, 맞은 사람이 새 폭탄 보유자 · 술래가 된다
+  else if (bump) { /* 박기는 기절만 (폭탄/술래 넘김은 별도 처리) */ }
+  else if ((G.gm === 'hot' || G.gm === 'tag') && v.it && !th.it) {
+    // 폭탄/술래를 든 사람을 쏘아 맞히면 빼앗는다 (떨어트리기)
+    v.it = false; th.it = true; th.bt = BOMB_T; th.xf = 1.2;
+    if (G.gm === 'hot') evt(`💣 ${th.name}이 ${v.name}의 폭탄을 떨어트렸어요!`);
+    else { th.pts += 3; evt(`🎯 ${th.name}이 ${v.name}의 술래를 빼앗았어요 +3`); }
+  }
   else if ((G.gm === 'hot' || G.gm === 'tag') && th.it && !v.it) {
     th.it = false; v.it = true; v.bt = BOMB_T; v.xf = 1.2; // xf: 맞은 직후 즉시 되돌려받지 않도록 잠깐 보호
     if (G.gm === 'hot') evt(`💣 ${th.name} → ${v.name} 폭탄 전달!`);
     else { th.pts += 3; evt(`🎯 ${th.name} 명중! ${v.name}이(가) 술래 +3`); }
+  }
+}
+/* 박기: 빠른 카트와 세게 부딪히면 느린 쪽이 기절 (방장이 판정) */
+function bumpStep(dt) {
+  const live = G.karts.filter(k => !k.gone && !k.out);
+  for (const k of live) k.bcd = Math.max(0, (k.bcd || 0) - dt);
+  const V = k => k.local ? [k.vx, k.vz] : [k.tvx || 0, k.tvz || 0];
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j];
+    if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 > 10.24) continue;
+    const va = V(a), vb = V(b);
+    if (Math.hypot(va[0] - vb[0], va[1] - vb[1]) < 12) continue;
+    const [att, vic] = Math.hypot(...va) > Math.hypot(...vb) ? [a, b] : [b, a];
+    if (vic.bcd > 0 || vic.stun > 0) continue;
+    vic.bcd = 1.0;
+    const key = 'b' + rid();
+    applyHit(vic.id, att.id, key, true);
+    if (NET.active) netSendC(JSON.stringify({ t: 'st', v: vic.id, f: att.id, key, b: 1 }));
   }
 }
 function updateProjs(dt) {
@@ -842,7 +878,7 @@ function startRace(mapId, list, mode) {
       idx, lidx: idx, tot: open ? 0 : idx - tr.N, fin: 0, auto: false, off: (Math.random() - .5) * 10, skill: .84 + Math.random() * .13,
       tx: x, tz: z, ta: a, tvx: 0, tvz: 0, last: performance.now(), gone: false,
       stun: 0, out: false, ammo: 3, ammoT: 0, thCD: 0, unstick: 0, unDir: 1, stuckT: 0, sx: x, sz: z, sa: a,
-      team: 0, flag: false, it: false, bt: BOMB_T, xf: 0, pts: 0
+      team: 0, flag: false, it: false, bt: BOMB_T, xf: 0, pts: 0, super: !!KT[e.kt | 0].super
     };
     G.karts.push(k); if (k.local && !k.bot) G.me = k;
   });
@@ -927,6 +963,7 @@ function applySnap(m) {
 function modeStep(dt) {
   if (G.gm === 'race' || G.modeDone) return;
   if (G.mode === 'multi' && !NET.host) { if (G.flag && G.flag.carrier) { G.flag.x = G.flag.carrier.x; G.flag.z = G.flag.carrier.z; } return; }
+  if (G.open) bumpStep(dt);
   const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
   const alive = () => G.karts.filter(k => !k.gone && !k.out);
   if (G.gm === 'ctf') {
@@ -942,7 +979,7 @@ function modeStep(dt) {
         evt(`${c.team ? '🔵 블루' : '🔴 레드'}팀 득점! (${c.name}) +1`);
       }
     } else if (f.cd <= 0) {
-      for (const k of live) if (d2(k, f) < 49) { f.carrier = k; k.flag = true; evt(`🚩 ${k.name} 깃발 획득!`); break; }
+      for (const k of live) if (d2(k, f) < 49 && k.stun <= 0) { f.carrier = k; k.flag = true; evt(`🚩 ${k.name} 깃발 획득!`); break; }
     }
     if (G.raceT >= G.dur) endMode();
   } else if (G.gm === 'hot') {
@@ -1017,7 +1054,7 @@ function update(dt, now) {
     if (G.mode === 'multi' && NET.host && G.gm !== 'race' && now - G.lastMS > 150) { G.lastMS = now; netSendU(JSON.stringify(snap())); }
     if (G.mode === 'multi' && G.me && now - G.lastSend > 50) {
       G.lastSend = now; const me = G.me;
-      netSendU(JSON.stringify({ t: 's', x: r2(me.x), z: r2(me.z), a: r2(me.a), vx: r2(me.vx), vz: r2(me.vz), b: me.boosting ? 1 : 0, d: dLevel(me), tt: Math.round(me.tot), f: me.fin }));
+      netSendU(JSON.stringify({ t: 's', x: r2(me.x), z: r2(me.z), a: r2(me.a), vx: r2(me.vx), vz: r2(me.vz), b: me.boosting ? 1 : 0, d: dLevel(me), tt: Math.round(me.tot), f: me.fin, sp: me.super ? 1 : 0 }));
     }
     const m = G.me;
     if (m && G.gm === 'race') { const tr = G.tr, i = m.idx; G.wrongT = (m.vx * tr.tx[i] + m.vz * tr.tz[i] < -5) ? G.wrongT + dt : 0; }
@@ -1057,7 +1094,7 @@ function render(now, dt) {
     if (k.gone || k.out) continue;
     k.vyaw = (k.vyaw || 0) + ((k.drift || 0) * .3 - (k.vyaw || 0)) * Math.min(1, dt * 10);
     const M = modelY(k.x, 0, k.z, k.a + k.vyaw + (k.stun > 0 ? now / 120 : 0));
-    ms.push([k, M]); drawMesh(kartMesh(kcol(k), k.kt), M);
+    ms.push([k, M]); drawMesh(kartMesh(kcol(k), k.super ? 6 : k.kt), M);
   }
   // 깃발 (중앙 1개 / 운반 중이면 운반자에게 붙음)
   if (G.flag) {
@@ -1072,7 +1109,7 @@ function render(now, dt) {
   const SM = [1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, 0, .16, 0, 1];
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
   gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-  gl.uniform1f(uSh, 1); for (const [k, M] of ms) drawMesh(kartMesh(kcol(k), k.kt), mul(SM, M));
+  gl.uniform1f(uSh, 1); for (const [k, M] of ms) drawMesh(kartMesh(kcol(k), k.super ? 6 : k.kt), mul(SM, M));
   gl.uniform1f(uSh, 0); gl.disable(gl.STENCIL_TEST); gl.depthMask(true); gl.uniform1f(uMat, 2);
   // 발광 요소 (부스트 불꽃, 드리프트 스파크, 투사체)
   for (const [k, M] of ms) { if (k.boosting) drawMesh(getFlame(), M); const lv = dLevel(k); if (lv && ((now / 70 | 0) & 1)) drawMesh(sparkMesh(lv - 1), M); }
@@ -1543,7 +1580,7 @@ function onMsg(q, data) {
   let m; try { m = JSON.parse(data); } catch (e) { return; }
   if (m.t === 's') {
     const k = G.karts.find(x => x.id === q); if (!k || k.local) return;
-    k.tx = m.x; k.tz = m.z; k.ta = m.a; k.tvx = m.vx; k.tvz = m.vz; k.boosting = !!m.b; k.dl = m.d || 0; k.tot = m.tt; if (m.f) k.fin = m.f; k.last = performance.now(); k.gone = false;
+    k.tx = m.x; k.tz = m.z; k.ta = m.a; k.tvx = m.vx; k.tvz = m.vz; k.boosting = !!m.b; k.dl = m.d || 0; k.super = !!m.sp; k.tot = m.tt; if (m.f) k.fin = m.f; k.last = performance.now(); k.gone = false;
   } else if (m.t === 'go') beginMulti(m);
   else if (m.t === 'gm') { setRoomGm(m.v); NET.mapId = m.m; if (G.state === 'idle') renderRoom(); }
   else if (m.t === 'map') { NET.mapId = m.m; if (G.state === 'idle') { loadMap(m.m); renderRoom(); } }
@@ -1552,7 +1589,7 @@ function onMsg(q, data) {
   else if (m.t === 'pj') {
     if (G.state !== 'idle') G.projs.push({ id: m.id, x: m.x, z: m.z, vx: m.vx, vz: m.vz, t: 1.4, own: m.o, local: false });
   }
-  else if (m.t === 'st') applyHit(m.v, m.f, m.key);
+  else if (m.t === 'st') applyHit(m.v, m.f, m.key, !!m.b);
   else if (m.t === 'end') {
     if (G.state !== 'idle' && !G.modeDone) { G.modeDone = true; if (G.me) { G.me.auto = true; onMeFinish(); } }
   }
