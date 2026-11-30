@@ -1094,7 +1094,7 @@ function render(now, dt) {
     if (k.gone || k.out) continue;
     k.vyaw = (k.vyaw || 0) + ((k.drift || 0) * .3 - (k.vyaw || 0)) * Math.min(1, dt * 10);
     const M = modelY(k.x, 0, k.z, k.a + k.vyaw + (k.stun > 0 ? now / 120 : 0));
-    ms.push([k, M]); drawMesh(kartMesh(kcol(k), k.super ? 6 : k.kt), M);
+    ms.push([k, M]); drawMesh(kartMesh(kcol(k), k.super ? 5 : k.kt), M); // 슈퍼카 모양 = 미니 모양
   }
   // 깃발 (중앙 1개 / 운반 중이면 운반자에게 붙음)
   if (G.flag) {
@@ -1109,7 +1109,7 @@ function render(now, dt) {
   const SM = [1, 0, 0, 0, -L[0] / L[1], 0, -L[2] / L[1], 0, 0, 0, 1, 0, 0, .16, 0, 1];
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
   gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-  gl.uniform1f(uSh, 1); for (const [k, M] of ms) drawMesh(kartMesh(kcol(k), k.super ? 6 : k.kt), mul(SM, M));
+  gl.uniform1f(uSh, 1); for (const [k, M] of ms) drawMesh(kartMesh(kcol(k), k.super ? 5 : k.kt), mul(SM, M));
   gl.uniform1f(uSh, 0); gl.disable(gl.STENCIL_TEST); gl.depthMask(true); gl.uniform1f(uMat, 2);
   // 발광 요소 (부스트 불꽃, 드리프트 스파크, 투사체)
   for (const [k, M] of ms) { if (k.boosting) drawMesh(getFlame(), M); const lv = dLevel(k); if (lv && ((now / 70 | 0) & 1)) drawMesh(sparkMesh(lv - 1), M); }
