@@ -1433,7 +1433,7 @@ function renderRoom() {
   list.forEach(p => {
     const me = p.id === NET.pid, P = NET.peers[p.id], ok = me || (P && P.open);
     const d = document.createElement('div'); d.className = 'item';
-    d.innerHTML = `<span><span class="dot" style="background:#${hex(KC[p.color % KC.length])}"></span>${esc(p.name)}${me ? ' (나)' : ''} <span class="tag">${KT[(p.kart | 0) === 6 ? 5 : (p.kart | 0)].n}</span>${NET.host && me ? ' 👑' : ''}</span><span class="tag ${ok ? 'ok' : ''}">${me ? '준비됨' : ok ? 'P2P 연결됨' : P && P.st === 'failed' ? '연결 실패 ✗' : '연결 중...' + (P && P.st ? ' (' + P.st + ')' : '')}</span>`;
+    d.innerHTML = `<span><span class="dot" style="background:#${hex(KC[p.color % KC.length])}"></span>${esc(p.name)}${me ? ' (나)' : ''} <span class="tag">${KT[p.kart | 0].n}</span>${NET.host && me ? ' 👑' : ''}</span><span class="tag ${ok ? 'ok' : ''}">${me ? '준비됨' : ok ? 'P2P 연결됨' : P && P.st === 'failed' ? '연결 실패 ✗' : '연결 중...' + (P && P.st ? ' (' + P.st + ')' : '')}</span>`;
     el.appendChild(d);
   });
   const conn = Object.values(NET.peers).filter(p => p.open).length;
@@ -1458,7 +1458,7 @@ $('#bStart').onclick = () => {
 function beginMulti(msg) {
   if (G.state !== 'idle') return;
   NET.paused = true; G.gm = msg.gm || 'race'; G.laps = G.gm === 'race' ? (msg.laps || 3) : 1e9;
-  const list = msg.o.map(e => ({ id: e.id, name: e.n, color: e.c % KC.length, kt: (e.k | 0) === 6 ? 5 : (e.k | 0), local: e.id === NET.pid })); // 슈퍼카는 싱글 전용 → 멀티에서는 미니
+  const list = msg.o.map(e => ({ id: e.id, name: e.n, color: e.c % KC.length, kt: e.k | 0, local: e.id === NET.pid }));
   startRace(msg.m, list, 'multi');
 }
 function backToRoom() {
