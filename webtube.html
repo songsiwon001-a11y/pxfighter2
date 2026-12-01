@@ -1162,7 +1162,12 @@
         videoId: state.current.id,
         playerVars: playerVars(),
         events: {
-          onReady: () => { state.playerReady = true; startTick(); },
+          onReady: () => {
+            state.playerReady = true;
+            // 자막은 기본으로 끔 (필요하면 유튜브 기본 컨트롤에서 직접 켤 수 있음)
+            try { state.player.unloadModule('captions'); state.player.unloadModule('cc'); } catch (e) {}
+            startTick();
+          },
           onStateChange: (e) => {
             const playing = e.data === YT.PlayerState.PLAYING;
             if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) {
