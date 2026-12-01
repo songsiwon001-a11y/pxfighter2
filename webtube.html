@@ -576,6 +576,7 @@
                     <option value="2">2.0x</option>
                   </select>
                   <button id="autoBtn" class="tool is-on" title="영상 종료 시 다음 영상 자동 재생"><i class="fa-solid fa-repeat"></i><span>자동재생</span></button>
+                  <button id="fullBtn" class="tool" title="전체 화면" aria-label="전체 화면"><i class="fa-solid fa-maximize"></i></button>
                   <button id="theaterBtn" class="tool" title="극장 모드"><i class="fa-solid fa-expand"></i><span>극장</span></button>
                 </div>
               </div>
@@ -1041,7 +1042,7 @@
     window.onYouTubeIframeAPIReady = function () {
       state.player = new YT.Player('player', {
         videoId: state.current.id,
-        playerVars: { autoplay: 0, rel: 0, modestbranding: 1, playsinline: 1 },
+        playerVars: { autoplay: 0, rel: 0, modestbranding: 1, playsinline: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
         events: {
           onReady: () => { state.playerReady = true; startTick(); },
           onStateChange: (e) => {
@@ -1165,6 +1166,11 @@
         state.autoplay = !state.autoplay;
         $('autoBtn').classList.toggle('is-on', state.autoplay);
         toast(state.autoplay ? '자동재생을 켰어요' : '자동재생을 껐어요', 'fa-repeat');
+      });
+      $('fullBtn').addEventListener('click', () => {
+        const el = document.querySelector('.player-frame');
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (el.requestFullscreen) el.requestFullscreen();
       });
       $('theaterBtn').addEventListener('click', () => {
         state.theater = !state.theater;
