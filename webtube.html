@@ -234,6 +234,8 @@
     .player-card { border-radius: 18px; overflow: hidden; background: var(--video-bg); box-shadow: var(--shadow); }
     .player-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--video-bg); }
     .player-frame #player, .player-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .player-card.is-shorts { max-width: 400px; margin: 0 auto; }
+    .player-card.is-shorts .player-frame { aspect-ratio: 9 / 16; max-height: 76vh; width: auto; margin: 0 auto; }
 
     .controls {
       display: flex; align-items: center; gap: 12px;
@@ -410,6 +412,21 @@
     }
     .onboard-search button:hover { opacity: .88; }
     .onboard-search button:active { transform: scale(.97); }
+    .search { position: relative; }
+    .recent-drop {
+      position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 50;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+      box-shadow: var(--shadow); padding: 8px;
+    }
+    .recent-drop .head { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; font-size: 12px; color: var(--ink-3); }
+    .recent-drop .head button { font-size: 12px; color: var(--ink-2); font-weight: 600; }
+    .recent-drop .head button:hover { color: var(--ink); }
+    .recent-drop [data-q] {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 9px 12px; border-radius: 10px; text-align: left; font-size: 14px; color: var(--ink);
+    }
+    .recent-drop [data-q]:hover { background: var(--surface-2); }
+    .recent-drop [data-q] i { color: var(--ink-3); font-size: 12px; }
     .suggest-label { display: block; margin-bottom: 12px; font-size: 13px; color: var(--ink-3); }
     .suggest { display: flex; flex-wrap: wrap; gap: 8px; }
     .suggest button {
@@ -503,6 +520,7 @@
       <button type="button" id="clearBtn" class="icon-btn hidden" style="width:32px;height:32px" aria-label="검색어 지우기">
         <i class="fa-solid fa-xmark" style="font-size:12px"></i>
       </button>
+      <div id="recentDrop" class="recent-drop hidden"></div>
       <button type="submit" class="search-submit"><span>검색</span><i class="fa-solid fa-magnifying-glass" style="display:none"></i></button>
     </form>
 
@@ -550,7 +568,7 @@
       <section id="watchView" class="hidden">
         <div id="watch" class="watch">
           <div id="watchMain" style="min-width:0">
-            <div class="player-card">
+            <div class="player-card" id="playerCard">
               <div class="player-frame"><div id="player"></div></div>
               <div class="controls">
                 <span id="curTime" class="time" style="text-align:right">00:00</span>
@@ -576,6 +594,7 @@
                     <option value="2">2.0x</option>
                   </select>
                   <button id="autoBtn" class="tool is-on" title="영상 종료 시 다음 영상 자동 재생"><i class="fa-solid fa-repeat"></i><span>자동재생</span></button>
+                  <button id="adBtn" class="tool" title="광고 건너뛰기 버튼 표시" aria-label="광고 건너뛰기 버튼 표시"><i class="fa-solid fa-forward"></i><span>광고</span></button>
                   <button id="fullBtn" class="tool" title="전체 화면" aria-label="전체 화면"><i class="fa-solid fa-maximize"></i></button>
                   <button id="theaterBtn" class="tool" title="극장 모드"><i class="fa-solid fa-expand"></i><span>극장</span></button>
                 </div>
@@ -682,7 +701,8 @@
       playerReady: false,
       timer: null,
       comments: [],
-      railOpen: true
+      railOpen: true,
+      showNative: localStorage.getItem('webtube_native') === '1'
     };
 
     /* 3. 유틸 */
@@ -731,6 +751,78 @@
       return `${d.getFullYear()}. ${pad(d.getMonth() + 1)}. ${pad(d.getDate())}.`;
     }
     function decode(s) { const t = document.createElement('textarea'); t.innerHTML = s || ''; return t.value; }
+
+    /* 3-1. 기억: 재생 위치, 최근 검색어, 시청 기록 (모두 이 기기 브라우저에만 저장) */
+    const store = {
+      get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+      set(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+    };
+
+    function resumeAt() {
+      return store.get('webtube_pos', {})[state.current.id] || 0;
+    }
+
+    function savePosition() {
+      if (!state.playerReady || !state.current || state.current.duration === 'LIVE') return;
+      const cur = state.player.getCurrentTime() || 0;
+      const dur = state.player.getDuration() || 0;
+      const pos = store.get('webtube_pos', {});
+      // 거의 다 본 영상(끝까지 10초 이내)이나 막 시작한 영상은 처음부터 다시 재생
+      if (cur < 5 || (dur && dur - cur < 10)) delete pos[state.current.id];
+      else pos[state.current.id] = Math.floor(cur);
+      store.set('webtube_pos', pos);
+    }
+
+    function pushRecent(q) {
+      const list = store.get('webtube_recent', []).filter(x => x !== q);
+      list.unshift(q);
+      store.set('webtube_recent', list.slice(0, 8));
+    }
+
+    function showRecentDrop() {
+      const list = store.get('webtube_recent', []);
+      const box = $('recentDrop');
+      if (!list.length) { box.classList.add('hidden'); return; }
+      box.innerHTML = `<div class="head"><span>최근 검색어</span><button type="button" data-clear>전체 삭제</button></div>` +
+        list.map(q => `<button type="button" data-q="${esc(q)}"><i class="fa-solid fa-clock-rotate-left"></i>${esc(q)}</button>`).join('');
+      box.classList.remove('hidden');
+    }
+
+    function recordHistory(v) {
+      const h = store.get('webtube_history', []).filter(x => x.id !== v.id);
+      h.unshift({ id: v.id, channel: v.channel, category: v.category, tags: v.tags || [] });
+      store.set('webtube_history', h.slice(0, 200));
+    }
+
+    /* 3-2. 주소 규칙: #/long/영상ID 또는 #/shorts/영상ID (정적 파일에서도 동작하도록 해시 사용) */
+    function secOf(d) {
+      if (!d || !/^\d/.test(d)) return Infinity;
+      return d.split(':').reduce((s, x) => s * 60 + Number(x), 0);
+    }
+    function isShorts(v) {
+      return typeof v.isShorts === 'boolean' ? v.isShorts : secOf(v.duration) <= 180;
+    }
+    function setRoute(v) {
+      const target = `#/${isShorts(v) ? 'shorts' : 'long'}/${v.id}`;
+      if (location.hash === target) return;
+      const sameVideo = location.hash.endsWith('/' + v.id);
+      try {
+        if (sameVideo) history.replaceState(null, '', target);
+        else history.pushState(null, '', target);
+      } catch (e) { /* 일부 환경에서 주소 변경이 막혀도 재생에는 영향 없음 */ }
+    }
+    async function routeFromHash() {
+      const m = location.hash.match(/^#\/(long|shorts)\/([A-Za-z0-9_-]{11})$/);
+      if (!m) return false;
+      const fmt = m[1], id = m[2];
+      let v = state.videos.find(x => x.id === id) || CURATED.find(x => x.id === id);
+      if (!v) {
+        v = { id, channelId: '', title: '불러오는 중', channel: '', views: '', date: '', duration: 'HD', category: '전체', tags: [], description: '' };
+      }
+      v.isShorts = fmt === 'shorts';
+      await selectVideo(v, { watch: true, play: false });
+      return true;
+    }
 
     /* 4. 테마 */
     function applyTheme(t) {
@@ -848,16 +940,25 @@
 
     /* 8. 선택 & 메타 */
     async function selectVideo(v, { watch = true, play = true } = {}) {
+      savePosition();
       state.current = v;
       state.disliked = false;
+      if (watch) recordHistory(v);
+      $('playerCard').classList.toggle('is-shorts', isShorts(v));
+      if (watch) setRoute(v);
       if (watch) showView('watch');
       if (state.playerReady && state.player?.loadVideoById) {
-        play ? state.player.loadVideoById(v.id) : state.player.cueVideoById(v.id);
+        const opts = { videoId: v.id, startSeconds: resumeAt() };
+        play ? state.player.loadVideoById(opts) : state.player.cueVideoById(opts);
       }
       paintVideo(v);
       renderLists();
       const e = await enrichVideo(v);
-      if (state.current.id === e.id) { paintVideo(e); renderLists(); }
+      if (state.current.id === e.id) {
+        paintVideo(e); renderLists();
+        $('playerCard').classList.toggle('is-shorts', isShorts(e));
+        if (watch) setRoute(e);
+      }
       loadComments(v.id);
     }
 
@@ -895,9 +996,17 @@
     }
 
     /* 9. 렌더 */
+    /* 시청 기록 기반 정렬: 자주 본 채널, 같은 카테고리, 같은 태그일수록 위로 (이 기기 안에서만 계산) */
     function filtered() {
-      if (state.category === '전체') return state.videos;
-      return state.videos.filter(v => v.category === state.category || v.category === '전체');
+      const base = state.category === '전체'
+        ? state.videos
+        : state.videos.filter(v => v.category === state.category || v.category === '전체');
+      const h = store.get('webtube_history', []);
+      const score = (v) => h.reduce((s, x) =>
+        s + (x.channel === v.channel ? 3 : 0)
+          + (x.category !== '전체' && x.category === v.category ? 2 : 0)
+          + (x.tags || []).filter(t => (v.tags || []).includes(t)).length, 0);
+      return base.map(v => ({ v, s: score(v) })).sort((a, b) => b.s - a.s).map(o => o.v);
     }
 
     function renderFeed() {
@@ -973,9 +1082,10 @@
     }
 
     /* 10. 검색 & 피드 */
-    async function runSearch(q) {
+    async function runSearch(q, record = true) {
       const t = (q || '').trim();
       if (!t) return loadTrending(false);
+      if (record) pushRecent(t);
       state.category = '전체';
       syncTabs();
       $('feedStatus').textContent = `'${t}' 검색 중`;
@@ -1039,10 +1149,18 @@
     }
 
     /* 11. 플레이어 */
-    window.onYouTubeIframeAPIReady = function () {
+    /* 광고 건너뛰기 버튼은 유튜브 기본 컨트롤이 켜져 있을 때만 보이므로, 설정에 따라 플레이어 옵션을 바꿉니다. */
+    function playerVars() {
+      return state.showNative
+        ? { autoplay: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, start: resumeAt() }
+        : { autoplay: 0, rel: 0, modestbranding: 1, playsinline: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, start: resumeAt() };
+    }
+
+    function createPlayer() {
+      state.playerReady = false;
       state.player = new YT.Player('player', {
         videoId: state.current.id,
-        playerVars: { autoplay: 0, rel: 0, modestbranding: 1, playsinline: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
+        playerVars: playerVars(),
         events: {
           onReady: () => { state.playerReady = true; startTick(); },
           onStateChange: (e) => {
@@ -1056,12 +1174,16 @@
           onError: () => toast('퍼가기가 제한된 영상이에요. 다른 영상을 골라 보세요.', 'fa-triangle-exclamation')
         }
       });
-    };
+    }
+
+    window.onYouTubeIframeAPIReady = () => createPlayer();
 
     function startTick() {
       clearInterval(state.timer);
+      let n = 0;
       state.timer = setInterval(() => {
         if (!state.playerReady) return;
+        if (++n % 10 === 0) savePosition();
         const dur = state.player.getDuration() || 0;
         const cur = state.player.getCurrentTime() || 0;
         $('curTime').textContent = fmtTime(cur);
@@ -1104,6 +1226,19 @@
 
       const si = $('searchInput');
       si.addEventListener('input', () => $('clearBtn').classList.toggle('hidden', !si.value));
+      si.addEventListener('focus', showRecentDrop);
+      si.addEventListener('blur', () => setTimeout(() => $('recentDrop').classList.add('hidden'), 150));
+      si.addEventListener('input', () => { if (si.value) $('recentDrop').classList.add('hidden'); else showRecentDrop(); });
+      $('recentDrop').addEventListener('click', async e => {
+        if (e.target.closest('[data-clear]')) { store.set('webtube_recent', []); $('recentDrop').classList.add('hidden'); return; }
+        const b = e.target.closest('[data-q]');
+        if (!b) return;
+        si.value = b.dataset.q;
+        $('recentDrop').classList.add('hidden');
+        $('clearBtn').classList.remove('hidden');
+        showView('home');
+        await runSearch(b.dataset.q);
+      });
       $('clearBtn').addEventListener('click', async () => { si.value = ''; $('clearBtn').classList.add('hidden'); await loadTrending(false); });
       $('searchForm').addEventListener('submit', async e => { e.preventDefault(); showView('home'); await runSearch(si.value); });
 
@@ -1124,7 +1259,7 @@
         state.category = b.dataset.cat;
         syncTabs();
         showView('home');
-        await runSearch(b.dataset.cat);
+        await runSearch(b.dataset.cat, false);
       }));
 
       document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
@@ -1166,6 +1301,15 @@
         state.autoplay = !state.autoplay;
         $('autoBtn').classList.toggle('is-on', state.autoplay);
         toast(state.autoplay ? '자동재생을 켰어요' : '자동재생을 껐어요', 'fa-repeat');
+      });
+      $('adBtn').addEventListener('click', () => {
+        state.showNative = !state.showNative;
+        localStorage.setItem('webtube_native', state.showNative ? '1' : '0');
+        $('adBtn').classList.toggle('is-on', state.showNative);
+        if (state.player?.destroy) state.player.destroy();
+        document.querySelector('.player-frame').innerHTML = '<div id="player"></div>';
+        createPlayer();
+        toast(state.showNative ? '광고 건너뛰기 버튼을 표시합니다. 유튜브 기본 컨트롤도 함께 보입니다.' : '깔끔한 화면으로 돌아갑니다', 'fa-forward');
       });
       $('fullBtn').addEventListener('click', () => {
         const el = document.querySelector('.player-frame');
@@ -1212,7 +1356,7 @@
         paintReaction();
       });
       $('shareBtn').addEventListener('click', async () => {
-        const url = `https://www.youtube.com/watch?v=${state.current.id}`;
+        const url = location.href;
         try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요', 'fa-link'); }
         catch { toast(url, 'fa-link'); }
       });
@@ -1241,19 +1385,25 @@
       });
 
       $('backToFeed').addEventListener('click', () => showView('home'));
+      window.addEventListener('beforeunload', () => savePosition());
+      window.addEventListener('hashchange', () => routeFromHash());
     }
 
     /* 13. 시작 */
     document.addEventListener('DOMContentLoaded', async () => {
       applyTheme(state.theme);
       bind();
+      $('adBtn').classList.toggle('is-on', state.showNative);
       renderLists();
 
       if (!localStorage.getItem('webtube_onboarded')) showOnboard();
 
       await loadTrending(false);
-      await selectVideo(state.current, { watch: false, play: false });
-      showView('home');
+      const routed = await routeFromHash();
+      if (!routed) {
+        await selectVideo(state.current, { watch: false, play: false });
+        showView('home');
+      }
     });
   </script>
 </body>
