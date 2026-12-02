@@ -61,7 +61,7 @@ select{width:100%;background:#0b0e1e;border:1px solid #333b66;color:#fff;border-
       <button class="btn" id="bSolo">혼자 플레이</button>
       <button class="btn sec" id="bMulti">멀티플레이</button>
     </div>
-    <div class="keys"><b>←</b><b>↑</b><b>↓</b><b>→</b> 이동 &nbsp; <b>Ctrl</b> 부스트 &nbsp; <b>Shift</b> 드리프트 &nbsp; <b>Space</b> 던지기 &nbsp; <b>M</b> 마이크(멀티) &nbsp; <b>R</b> 복귀 &nbsp; <b>Esc</b> 나가기<br>코너를 돌면 부스터 게이지가 차요. 서울 중구 오픈월드에서 깃발·폭탄·술래 모드를 즐길 수 있어요!</div>
+    <div class="keys"><b>←</b><b>↑</b><b>↓</b><b>→</b> 이동 &nbsp; <b>Ctrl</b> 부스트 &nbsp; <b>Shift</b> 드리프트 &nbsp; <b>Space</b> 던지기 &nbsp; <b>M</b> 마이크(멀티) &nbsp; <b>R</b> 복귀 &nbsp; <b>Esc</b> 나가기<br>코너를 돌면 부스터 게이지가 차요. 레이스 외 모드(깃발·폭탄·술래·코인)는 모든 맵에서 즐길 수 있어요!</div>
   </section>
 
   <section id="s-solo">
@@ -69,10 +69,10 @@ select{width:100%;background:#0b0e1e;border:1px solid #333b66;color:#fff;border-
     <label>게임 모드</label>
     <select id="gmode">
       <option value="race">🏁 레이스 (트랙)</option>
-      <option value="coin">🪙 코인 러시 (트랙)</option>
-      <option value="ctf">🚩 깃발 쟁탈 (서울 중구)</option>
-      <option value="hot">💣 폭탄 돌리기 (서울 중구)</option>
-      <option value="tag">😈 술래잡기 (서울 중구)</option>
+      <option value="coin">🪙 코인 러시</option>
+      <option value="ctf">🚩 깃발 쟁탈</option>
+      <option value="hot">💣 폭탄 돌리기</option>
+      <option value="tag">😈 술래잡기</option>
     </select>
     <div id="soloMapWrap"><label>맵 선택</label><div class="maps" id="soloMaps"></div></div>
     <div class="sub" id="openNote" style="display:none">🏙 서울 중구 오픈월드에서 진행돼요. 건물을 피하며 박거나, Space로 던져서 맞히세요!</div>
@@ -107,10 +107,10 @@ select{width:100%;background:#0b0e1e;border:1px solid #333b66;color:#fff;border-
     <label>게임 모드 <span id="gmHint" style="color:#666"></span></label>
     <select id="roomGm">
       <option value="race">🏁 레이스 (트랙)</option>
-      <option value="coin">🪙 코인 러시 (트랙)</option>
-      <option value="ctf">🚩 깃발 쟁탈 (서울 중구)</option>
-      <option value="hot">💣 폭탄 돌리기 (서울 중구)</option>
-      <option value="tag">😈 술래잡기 (서울 중구)</option>
+      <option value="coin">🪙 코인 러시</option>
+      <option value="ctf">🚩 깃발 쟁탈</option>
+      <option value="hot">💣 폭탄 돌리기</option>
+      <option value="tag">😈 술래잡기</option>
     </select>
     <label>참가자 (2~10명)</label>
     <div class="list" id="playerList"></div>
@@ -132,7 +132,9 @@ select{width:100%;background:#0b0e1e;border:1px solid #333b66;color:#fff;border-
    - 렌더링: 순수 WebGL (직접 만든 행렬/셰이더)
    - 멀티: WebRTC DataChannel 풀메시 P2P (서버 없음, 방장이 모드 판정)
    - 대기열/시그널링: Firebase Firestore REST (SDK 없이 fetch)
-   - 맵: 트랙 4종 + 서울 중구 오픈월드 (깃발 쟁탈 / 폭탄 돌리기 / 술래잡기)
+   - 맵: 트랙 4종 + 서울 중구 오픈월드 + 무한 직선로
+   - 레이스 외 모드(깃발/폭탄/술래/코인)는 모든 맵에서 가능
+   - 싱글플레이 AI는 코너에서 드리프트, 직선에서 부스터를 사용
    ===================================================================== */
 const firebaseConfig = {
   apiKey: "AIzaSyDU4famr5DzAYlNpjcTcUUqjzDxEvjVeec",
@@ -156,8 +158,9 @@ function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.im
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ---------------------------------------------------------------- maps
-   0~3: 트랙 맵 (레이스 / 코인 러시)
-   4: 서울 중구 오픈월드 (깃발 / 폭탄 / 술래)          */
+   0~3: 트랙 맵 (레이스 / 코인 러시 / 깃발 / 폭탄 / 술래 모두 가능)
+   4: 서울 중구 오픈월드 (레이스 외 모드)
+   5: 무한 직선로 (레이스 외 모드)                     */
 const MAPS = [
   { name: '그린 서킷', desc: '넓고 완만한 입문 코스', sky: [0x3f86d6, 0xcfe8ff], ground: [0x3f9b3f, 0x388c38], road: 0x4a4a52, curb: [0xe53935, 0xffffff], wall: [0xffffff, 0xd32f2f], deco: 'pine', pine: [0x2e7d32, 0x1b5e20, 0x2e7d32], mtn: 0x6b8fb3,
     pts: [[0,-250],[200,-250],[330,-120],[330,100],[200,220],[0,160],[-150,250],[-320,150],[-330,-60],[-220,-210]] },
@@ -167,11 +170,16 @@ const MAPS = [
     pts: [[0,-350],[300,-330],[420,-180],[300,-60],[120,-100],[60,50],[200,170],[420,230],[330,380],[60,350],[-160,260],[-330,360],[-450,200],[-330,40],[-420,-120],[-250,-300]] },
   { name: '네온 시티 나이트', desc: '밤의 도심 헤어핀 코스', sky: [0x050514, 0x2a1450], ground: [0x14142a, 0x101024], road: 0x23232f, curb: [0xff2bd6, 0x00e5ff], wall: [0x00e5ff, 0xff2bd6], deco: 'city', night: true, pine: [], mtn: 0x2a1a5a,
     pts: [[-350,-250],[0,-300],[350,-250],[470,-90],[360,60],[170,70],[130,190],[300,300],[230,430],[-40,450],[-280,350],[-360,190],[-300,40],[-480,-110]] },
-  { name: '서울 중구 오픈월드', desc: '도심을 자유롭게 · 깃발/폭탄/술래 전용', sky: [0x6fa8e0, 0xd8ecff], ground: [0x9ea4aa, 0x8f959c], road: 0x3d4148, curb: [0xd8d8d8, 0xbdbdbd], wall: [0xd9d6cf, 0xc9c4bb], deco: 'city', open: true, pine: [], mtn: 0x7d9a7a,
+  { name: '서울 중구 오픈월드', desc: '도심을 자유롭게 · 레이스 외 모드', sky: [0x6fa8e0, 0xd8ecff], ground: [0x9ea4aa, 0x8f959c], road: 0x3d4148, curb: [0xd8d8d8, 0xbdbdbd], wall: [0xd9d6cf, 0xc9c4bb], deco: 'city', open: true, pine: [], mtn: 0x7d9a7a,
+    pts: [] },
+  { name: '무한 직선로', desc: '끝없이 뻗은 직선 도로 · 레이스 외 모드', sky: [0x5aa0e0, 0xdff0ff], ground: [0xb9b38a, 0xa9a27c], road: 0x44474e, curb: [0xdedede, 0xffffff], wall: [0xf0ece0, 0xd8d2c2], deco: 'pine', pine: [0x3f8f3f, 0x2f7a2f, 0x3f8f3f], mtn: 0x8fa3b0, open: true, straight: true,
     pts: [] }
 ];
 [16, 22, 26, 0].forEach((h, i) => MAPS[i].hill = h);
 const TRACK_MAPS = [0, 1, 2, 3];
+const NONRACE_MAPS = [0, 1, 2, 3, 4, 5];
+const STRAIGHT_L = 1200;
+const mapsFor = gm => gm === 'race' ? TRACK_MAPS : NONRACE_MAPS;
 const KC = [0xe53935, 0x1e88e5, 0xfdd835, 0x43a047, 0x8e24aa, 0xfb8c00, 0x00bcd4, 0xec407a, 0xeeeeee, 0x37474f];
 const KT = [
   { n: '스탠다드', d: '균형 잡힌 포뮬러', sp: 1, ac: 1, st: 1, gr: 1 },
@@ -194,6 +202,14 @@ const GMT = { coin: 120, ctf: 180, tag: 120, hot: 180 }; // 깃발 쟁탈 · 폭
 const FCOL = [0xe53935, 0x1e88e5, 0xffd23f];
 const NOIN = { thr: 0, brk: 0, steer: 0, boost: 0, drift: 0, throw: 0 };
 let OBS = [];
+
+/* 모드용 기지·깃발 위치 (맵마다 다름) */
+function anc() {
+  if (G.world && G.world.straight) return { red: [0, -240], blue: [0, 240], flag: [0, 0] };
+  if (G.open) return { red: BASE.red, blue: BASE.blue, flag: FLAG_C };
+  const tr = G.tr, N = tr.N, p = i => [tr.cx[i % N], tr.cz[i % N]];
+  return { red: p(0), blue: p(N >> 1), flag: p(N >> 2) };
+}
 
 /* ---------------------------------------------------------------- GL */
 const cv = $('#gl'), hud = $('#hud'), ctx = hud.getContext('2d');
@@ -545,6 +561,29 @@ function buildOpen(def) {
   return { mesh: mb.build(), obs };
 }
 
+/* ---------------------------------------------------------------- 무한 직선로 (구간을 반복해서 그림) */
+function buildStraight(def) {
+  const mb = new MB(), L = STRAIGHT_L, rand = rng(4242), X = 1500, CS = 50;
+  const road = C(def.road), curb = C(def.curb[0]), WHITE = C(0xffffff), g0 = C(def.ground[0]), g1 = C(def.ground[1]);
+  const flat = (x0, x1, z0, z1, col, y) => mb.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], col);
+  for (let x = -X; x < X; x += CS) for (let z = 0; z < L; z += CS) {
+    const c = (((x + z) / CS) & 1) ? g0 : g1, v = .94 + rand() * .12;
+    flat(x, x + CS, z, z + CS, c.map(q => q * v), 0);
+  }
+  flat(-RW - 2.5, RW + 2.5, 0, L, curb, .05);
+  flat(-RW, RW, 0, L, road, .08);
+  for (let z = 0; z < L; z += 40) flat(-.4, .4, z, z + 20, WHITE, .1);
+  const tree = (x, z) => { const h = 6 + rand() * 4; mb.cyl(x, h * .2, z, .4, h * .4, 6, C(0x6d4c41), 1); for (let k = 0; k < 2; k++) mb.cone(x, h * .35 + k * h * .3, z, 3.2 - k * .8, h * .45, 8, C(k ? 0x3f8f3a : 0x2e7d32)); };
+  for (let z = 10; z < L - 20; z += 28) for (const s of [-1, 1]) { if (rand() < .35) continue; tree(s * (RW + 8 + rand() * 20), z + rand() * 10); }
+  for (let z = 0; z < L; z += 60) for (const s of [-1, 1]) { mb.cyl(s * (RW + 2.5), 2.5, z, .12, 5, 6, C(0x888899), 1); mb.box(s * (RW + 2.5), 5.1, z, .3, .3, .3, C(0xffee99)); }
+  for (let z = 30; z < L - 60; z += 90) for (const s of [-1, 1]) {
+    const w = 18 + rand() * 16, d = 18 + rand() * 16, h = 20 + rand() * 80, x = s * (50 + rand() * 120), zz = z + rand() * 40;
+    mb.box(x, h / 2, zz, w, h, d, C([0xd9d6cf, 0xb8c2cc, 0xe9e4da, 0x9fb3c4][rand() * 4 | 0]));
+    mb.box(x, h + .3, zz, w + .6, .6, d + .6, C(0x6b717a));
+  }
+  return mb;
+}
+
 /* kart models */
 const kartCache = {};
 function kartMesh(ci, kt = 0) {
@@ -612,6 +651,7 @@ const bombM = () => mk('bomb', m => { m.sph(0, 0, 0, .7, .7, .7, 10, C(0x1b1b1b)
 const projM = () => mk('pj', m => { m.sph(0, 0, 0, .45, .45, .45, 8, C(0xffe14d)); return m; });
 const teamRing = t => mk('ring' + t, m => { m.cyl(0, .12, 0, 2.6, .08, 18, C(FCOL[t]), 1); return m; });
 const teamBeacon = t => mk('beam' + t, m => { m.cyl(0, 2.6, 0, .22, 4.2, 8, C(FCOL[t]), 1); m.cone(0, 4.7, 0, .55, .9, 8, C(FCOL[t])); return m; });
+const baseM = t => mk('base' + t, m => { m.cyl(0, .1, 0, 14, .2, 28, C(FCOL[t]), 1); return m; });
 const coinM = () => mk('c', m => { m.cyl(0, 0, 0, 1.1, .25, 12, C(0xffd23f), 0); m.cyl(0, 0, 0, .7, .3, 10, C(0xfff1a0), 0); return m; });
 
 /* ---------------------------------------------------------------- game state */
@@ -621,7 +661,8 @@ const cache = {};
 function loadMap(id) {
   if (!cache[id]) {
     const def = MAPS[id]; let w;
-    if (def.open) { const bw = buildOpen(def); w = { def, tr: null, mesh: bw.mesh, crowd: [], stands: [], mm: { x0: OW.x0, x1: OW.x1, z0: OW.z0, z1: OW.z1 }, obs: bw.obs }; }
+    if (def.straight) w = { def, tr: null, mesh: buildStraight(def).build(), crowd: [], stands: [], mm: { x0: -1500, x1: 1500, z0: 0, z1: STRAIGHT_L }, obs: [], straight: true };
+    else if (def.open) { const bw = buildOpen(def); w = { def, tr: null, mesh: bw.mesh, crowd: [], stands: [], mm: { x0: OW.x0, x1: OW.x1, z0: OW.z0, z1: OW.z1 }, obs: bw.obs }; }
     else { const tr = makeTrack(def), bw = buildWorld(def, tr); w = { def, tr, mesh: bw.build(), crowd: bw.crowd.map(c => c.build()), stands: bw.stands, mm: minimap(tr), obs: [] }; }
     cache[id] = w;
   }
@@ -652,16 +693,17 @@ function nearest(k, pred) {
   return best;
 }
 const enemyOf = (k, o) => G.gm === 'ctf' ? o.team !== k.team : true;
-const teamOn = () => G.gm === 'ctf' && G.open;
+const teamOn = () => G.gm === 'ctf';
 const kcol = k => teamOn() ? k.team : k.color; // 깃발 쟁탈은 팀 색(0=레드, 1=블루)으로 표시
 function botTarget(k) {
-  let tx = FLAG_C[0], tz = FLAG_C[1];
+  const A = anc();
+  let tx = A.flag[0], tz = A.flag[1];
   if (G.gm === 'ctf') {
     const f = G.flag;
-    if (k.flag) { const b = BASE[k.team ? 'blue' : 'red']; tx = b[0]; tz = b[1]; }
+    if (k.flag) { const b = k.team ? A.blue : A.red; tx = b[0]; tz = b[1]; }
     else if (!f.carrier) { tx = f.x; tz = f.z; }
     else if (f.carrier.team !== k.team) { tx = f.carrier.x; tz = f.carrier.z; }
-    else { const b = BASE[k.team ? 'blue' : 'red']; tx = b[0]; tz = b[1]; }
+    else { const b = k.team ? A.blue : A.red; tx = b[0]; tz = b[1]; }
   } else if (G.gm === 'hot') {
     const h = G.karts.find(o => o.it && !o.out && !o.gone);
     if (!h || h === k) { const n = nearest(k, o => !o.out); if (n) { tx = n.x; tz = n.z; } }
@@ -670,10 +712,10 @@ function botTarget(k) {
     if (k.it) { const n = nearest(k, o => !o.it); if (n) { tx = n.x; tz = n.z; } }
     else { const h = G.karts.find(o => o.it && !o.out && !o.gone); if (h) { tx = k.x + (k.x - h.x) * 1.5; tz = k.z + (k.z - h.z) * 1.5; } }
   }
-  return [clamp(tx, OW.x0 + 20, OW.x1 - 20), clamp(tz, OW.z0 + 20, OW.z1 - 20)];
+  return (G.open && !G.world.straight) ? [clamp(tx, OW.x0 + 20, OW.x1 - 20), clamp(tz, OW.z0 + 20, OW.z1 - 20)] : [tx, tz];
 }
 function botInput(k, dt) {
-  if (G.open) {
+  if (G.gm !== 'race') {
     const [tx, tz] = botTarget(k), d = wrap(Math.atan2(tx - k.x, tz - k.z) - k.a), ad = Math.abs(d);
     if (k.unstick > 0) { k.unstick -= dt; return { thr: 0, brk: 1, steer: k.unDir, boost: 0, drift: 0, throw: 0 }; }
     if (k.sp < 4 && ad < 1.2) { k.stuckT += dt; if (k.stuckT > 1) { k.stuckT = 0; k.unstick = .8; k.unDir = Math.random() < .5 ? -1 : 1; } } else k.stuckT = 0;
@@ -683,12 +725,20 @@ function botInput(k, dt) {
       const dd = Math.hypot(en.x - k.x, en.z - k.z), fw = Math.abs(wrap(Math.atan2(en.x - k.x, en.z - k.z) - k.a));
       if (dd < 40 && fw < .15 && Math.random() < (k.it ? .1 : .03)) throwIt = 1;
     }
-    return { thr: ad < .9 && k.sp < MAXSP * k.skill * .85 ? 1 : 0, brk: ad > 1.5 && k.sp > 22 ? 1 : 0, steer: clamp(d * 3, -1, 1), boost: 0, drift: 0, throw: throwIt };
+    // 드리프트: 목표 방향으로 크게 꺾어야 할 때 (속도가 어느 정도 있을 때만)
+    const dr = ad > .6 && ad < 2.2 && k.sp > 20 && !k.unstick;
+    // 부스터: 직선에서 게이지가 찼을 때 (또는 충분히 찼을 때 목표 방향이 거의 일치)
+    const bo = !dr && ((k.gauge > .9 && ad < .15) || (k.gauge > .5 && ad < .08 && k.sp > 30));
+    return { thr: ad < .9 && k.sp < MAXSP * k.skill * .85 ? 1 : 0, brk: ad > 1.5 && k.sp > 22 && !dr ? 1 : 0, steer: clamp(d * 3, -1, 1), boost: bo ? 1 : 0, drift: dr ? 1 : 0, throw: throwIt };
   }
   const tr = G.tr, N = tr.N, j = (k.idx + 7 + ((Math.max(0, k.sp) / 5) | 0)) % N;
   const tx = tr.cx[j] + tr.nx[j] * k.off, tz = tr.cz[j] + tr.nz[j] * k.off;
   const d = wrap(Math.atan2(tx - k.x, tz - k.z) - k.a), ad = Math.abs(d);
-  return { thr: ad < .8 && k.sp < MAXSP * (k.auto ? .8 : k.skill) ? 1 : 0, brk: ad > 1 && k.sp > 22 ? 1 : 0, steer: clamp(d * 3, -1, 1), boost: k.gauge > .95 && ad < .12 ? 1 : 0, drift: 0, throw: 0 };
+  // 드리프트: 코너(진행 방향과 목표 방향의 차이가 클 때) + 속도가 충분할 때
+  const dr = ad > .45 && ad < 2.2 && k.sp > 22 && !k.unstick;
+  // 부스터: 게이지가 찼을 때 직선 구간에서, 혹은 게이지가 절반 이상이고 매우 곧게 달릴 때
+  const bo = !dr && ((k.gauge > .95 && ad < .12) || (k.gauge > .6 && ad < .1 && k.sp > 35));
+  return { thr: ad < .8 && k.sp < MAXSP * (k.auto ? .8 : k.skill) ? 1 : 0, brk: ad > 1 && k.sp > 22 && !dr ? 1 : 0, steer: clamp(d * 3, -1, 1), boost: bo ? 1 : 0, drift: dr ? 1 : 0, throw: 0 };
 }
 function resetKart() {
   const k = G.me; if (!k || G.state === 'idle' || k.out) return;
@@ -698,8 +748,8 @@ function resetKart() {
 }
 
 /* ---------------------------------------------------------------- physics */
-const onRoad = (x, z) => ROAD_X.some(r => Math.abs(x - r) < RW + 2) || ROAD_Z.some(r => Math.abs(z - r) < RW + 2);
-const inBounds = (x, z) => x > OW.x0 && x < OW.x1 && z > OW.z0 && z < OW.z1;
+const onRoad = (x, z) => G.world && G.world.straight ? Math.abs(x) < RW + 2 : (ROAD_X.some(r => Math.abs(x - r) < RW + 2) || ROAD_Z.some(r => Math.abs(z - r) < RW + 2));
+const inBounds = (x, z) => G.world && G.world.straight ? true : (x > OW.x0 && x < OW.x1 && z > OW.z0 && z < OW.z1);
 const insideObs = (x, z) => OBS.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
 function collideOpen(k) {
   const R = 1.5;
@@ -713,7 +763,7 @@ function collideOpen(k) {
     const vn = k.vx * nx + k.vz * nz;
     if (vn < 0) { k.vx -= nx * vn * 1.5; k.vz -= nz * vn * 1.5; k.sp *= .92; }
   }
-  k.x = clamp(k.x, OW.x0 + 4, OW.x1 - 4); k.z = clamp(k.z, OW.z0 + 4, OW.z1 - 4);
+  if (!G.world.straight) { k.x = clamp(k.x, OW.x0 + 4, OW.x1 - 4); k.z = clamp(k.z, OW.z0 + 4, OW.z1 - 4); }
 }
 function wallTrack(k) {
   const tr = G.tr, i = k.idx, l2 = (k.x - tr.cx[i]) * tr.nx[i] + (k.z - tr.cz[i]) * tr.nz[i], lim = tr.hw + 3.4;
@@ -769,7 +819,7 @@ function stepKart(k, dt) {
   }
   k.thCD = Math.max(0, k.thCD - dt);
   if (k.ammo < 3) { k.ammoT += dt; if (k.ammoT >= 4) { k.ammo++; k.ammoT = 0; } } else k.ammoT = 0;
-  if (open && inp.throw && k.ammo > 0 && k.thCD <= 0) { k.ammo--; k.thCD = .7; spawnProj(k); }
+  if (G.gm !== 'race' && inp.throw && k.ammo > 0 && k.thCD <= 0) { k.ammo--; k.thCD = .7; spawnProj(k); }
 }
 function stepRemote(k, dt, now) {
   const age = Math.min(.25, (now - k.last) / 1000), ex = k.tx + k.tvx * age, ez = k.tz + k.tvz * age;
@@ -794,7 +844,7 @@ function hitKart(p, k) {
 }
 function dropFlag(c) {
   const f = G.flag; if (!f || f.carrier !== c) return;
-  f.carrier = null; c.flag = false; f.x = clamp(c.x, OW.x0 + 6, OW.x1 - 6); f.z = clamp(c.z, OW.z0 + 6, OW.z1 - 6); f.cd = 0; // 떨어진 자리에서 바로 주울 수 있음
+  f.carrier = null; c.flag = false; f.x = c.x; f.z = c.z; f.cd = 0; // 떨어진 자리에서 바로 주울 수 있음
 }
 function applyHit(vid, fid, key, bump) {
   if (key) { if (G.hitSeen.has(key)) return; G.hitSeen.add(key); }
@@ -852,13 +902,14 @@ function updateProjs(dt) {
 
 /* ---------------------------------------------------------------- race flow */
 function openSpawn(slot, n) {
+  const A = anc();
   if (G.gm === 'ctf') {
-    const team = slot & 1, b = BASE[team ? 'blue' : 'red'], q = slot >> 1, r = 20 + q * 6, an = q * 1.3 + (team ? .6 : 0);
+    const team = slot & 1, b = team ? A.blue : A.red, q = slot >> 1, r = 20 + q * 6, an = q * 1.3 + (team ? .6 : 0);
     const x = b[0] + Math.cos(an) * r, z = b[1] + Math.sin(an) * r;
-    return [x, z, Math.atan2(FLAG_C[0] - x, FLAG_C[1] - z)];
+    return [x, z, Math.atan2(A.flag[0] - x, A.flag[1] - z)];
   }
-  const an = slot / n * Math.PI * 2, x = FLAG_C[0] + Math.cos(an) * 110, z = FLAG_C[1] + Math.sin(an) * 110;
-  return [x, z, Math.atan2(FLAG_C[0] - x, FLAG_C[1] - z)];
+  const an = slot / n * Math.PI * 2, x = A.flag[0] + Math.cos(an) * 110, z = A.flag[1] + Math.sin(an) * 110;
+  return [x, z, Math.atan2(A.flag[0] - x, A.flag[1] - z)];
 }
 function startRace(mapId, list, mode) {
   loadMap(mapId); G.mode = mode; G.karts = []; G.me = null; G.projs = []; G.flag = null; G.coins = null; G.hitSeen = new Set();
@@ -890,7 +941,7 @@ function startSolo() {
   for (let b = 0; b < s.bots; b++) { let c; do { c = Math.random() * KC.length | 0; } while (used.has(c) && used.size < KC.length); used.add(c); list.push({ id: 'b' + b, name: BOTN[b % BOTN.length], color: c, kt: Math.random() * 6 | 0, local: true, bot: true }); }
   list.push({ id: 'me', name: ME.name, color: ME.color, kt: ME.kart | 0, local: true });
   G.gm = s.gm || 'race'; G.laps = G.gm === 'race' ? s.laps : 1e9;
-  startRace(OPEN_GM.has(G.gm) ? 4 : s.map, list, 'solo');
+  startRace(mapsFor(G.gm).includes(s.map) ? s.map : 0, list, 'solo');
 }
 function onMeFinish() { G.resultOn = true; $('#bAgain').style.display = G.mode === 'solo' ? '' : 'none'; showSec('s-result'); updateResult(); }
 function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
@@ -923,7 +974,7 @@ function modeInit() {
   G.flag = null; G.coins = null; G.modeDone = false; G.ts = [0, 0]; G.dur = GMT[G.gm] || 1e9; G.tagCD = 0;
   if (G.gm === 'race') return;
   G.karts.forEach((k, i) => { k.pts = 0; k.team = i & 1; k.flag = false; k.it = false; k.out = false; k.bt = BOMB_T; k.xf = 0; });
-  if (G.gm === 'ctf') G.flag = { x: FLAG_C[0], z: FLAG_C[1], carrier: null, cd: 0 };
+  if (G.gm === 'ctf') { const A = anc(); G.flag = { x: A.flag[0], z: A.flag[1], carrier: null, cd: 0 }; }
   if (G.gm === 'coin') { G.coins = []; for (let n = 0; n < 40; n++) G.coins.push(newCoin({})); }
   if ((G.gm === 'tag' || G.gm === 'hot') && G.karts.length) G.karts[Math.random() * G.karts.length | 0].it = true;
 }
@@ -964,7 +1015,7 @@ function applySnap(m) {
 function modeStep(dt) {
   if (G.gm === 'race' || G.modeDone) return;
   if (G.mode === 'multi' && !NET.host) { if (G.flag && G.flag.carrier) { G.flag.x = G.flag.carrier.x; G.flag.z = G.flag.carrier.z; } return; }
-  if (G.open) bumpStep(dt);
+  bumpStep(dt);
   const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
   const alive = () => G.karts.filter(k => !k.gone && !k.out);
   if (G.gm === 'ctf') {
@@ -973,10 +1024,10 @@ function modeStep(dt) {
     if (f.carrier && (f.carrier.gone || f.carrier.out)) dropFlag(f.carrier);
     if (f.carrier) {
       const c = f.carrier; f.x = c.x; f.z = c.z;
-      const own = BASE[c.team ? 'blue' : 'red'];
+      const own = anc()[c.team ? 'blue' : 'red'];
       if (Math.hypot(c.x - own[0], c.z - own[1]) < 12) {
         G.ts[c.team]++; c.pts += 2; f.carrier = null; c.flag = false;
-        f.x = FLAG_C[0]; f.z = FLAG_C[1]; f.cd = 0;
+        const A = anc(); f.x = A.flag[0]; f.z = A.flag[1]; f.cd = 0;
         evt(`${c.team ? '🔵 블루' : '🔴 레드'}팀 득점! (${c.name}) +1`);
       }
     } else if (f.cd <= 0) {
@@ -1088,7 +1139,9 @@ function render(now, dt) {
   EYE = eye; const e = ENVI(def), L = e.L;
   gl.uniformMatrix4fv(uVP, false, VP); gl.uniform3fv(uCam, eye); gl.uniform3fv(uFog, fog); gl.uniform2f(uFogR, 440, 1100);
   gl.uniform3fv(uSun, L); gl.uniform3fv(uSunC, e.sunC); gl.uniform3fv(uSky, e.sky); gl.uniform3fv(uGnd, e.gnd); gl.uniform1f(uNight, e.night ? 1 : 0);
-  gl.uniform1f(uSh, 0); gl.uniform1f(uMat, 0); drawMesh(w.mesh, I4);
+  gl.uniform1f(uSh, 0); gl.uniform1f(uMat, 0);
+  if (w.straight) { const kc = Math.floor(eye[2] / STRAIGHT_L); for (let j = -1; j <= 1; j++) drawMesh(w.mesh, modelY(0, 0, (kc + j) * STRAIGHT_L, 0)); }
+  else drawMesh(w.mesh, I4);
   w.crowd.forEach((cm, q) => drawMesh(cm, modelY(0, Math.abs(Math.sin(now / 170 + q * 1.6)) * .3, 0, 0)));
   gl.uniform1f(uMat, 1);
   const ms = [];
@@ -1103,6 +1156,8 @@ function render(now, dt) {
     const f = G.flag, c = f.carrier;
     drawMesh(flagM(c ? c.team : 2, !!c), c ? modelY(c.x - Math.sin(c.a) * 1.2, 2.4, c.z - Math.cos(c.a) * 1.2, c.a) : modelY(f.x, 0, f.z, now / 900));
   }
+  // 깃발 쟁탈 기지 (오픈월드 외 맵 또는 직선로)
+  if (G.gm === 'ctf' && G.state !== 'idle' && (!G.open || w.straight)) { const A = anc(); drawMesh(baseM(0), modelY(A.red[0], 0, A.red[1], 0)); drawMesh(baseM(1), modelY(A.blue[0], 0, A.blue[1], 0)); }
   // 폭탄 (폭탄 돌리기)
   if (G.gm === 'hot') for (const k of G.karts) if (k.it && !k.out && !k.gone) drawMesh(bombM(), modelY(k.x, 2.9 + Math.sin(now / 200) * .2, k.z, 0));
   // 코인 (코인 러시)
@@ -1132,7 +1187,7 @@ function drawHud(now) {
   ctx.clearRect(0, 0, W, H);
   if (VOICE.on && NET.active) { ctx.font = '800 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ff5a5a'; ctx.fillText('🎙 마이크 ON (M)', W / 2, 24); }
   if (G.state === 'idle' || !G.me) return;
-  const me = G.me, tr = G.tr, N = tr ? tr.N : 1, open = G.open;
+  const me = G.me, tr = G.tr, N = tr ? tr.N : 1, open = G.open, nr = G.gm !== 'race';
   { // 후처리: 태양 빛번짐, 비네트, 부스트 스피드 라인
     const e = ENVI(G.world.def);
     if (!e.night) { const p = proj(EYE[0] + e.L[0] * 900, EYE[1] + e.L[1] * 900, EYE[2] + e.L[2] * 900); if (p) { ctx.globalCompositeOperation = 'lighter'; const r = Math.max(W, H) * .45, g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r); g.addColorStop(0, 'rgba(255,240,200,.55)'); g.addColorStop(.12, 'rgba(255,220,160,.2)'); g.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; } }
@@ -1171,22 +1226,23 @@ function drawHud(now) {
   // 드리프트 단계
   const dl = dLevel(me); if (dl) { ctx.textAlign = 'center'; ctx.font = 'italic 900 30px sans-serif'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.fillStyle = ['#4fc3ff', '#ffa21f', '#ff3df2'][dl - 1]; const t = 'DRIFT ' + '»'.repeat(dl); ctx.strokeText(t, W / 2, H * .62); ctx.fillText(t, W / 2, H * .62); }
   // 미니맵
-  const mm = G.world.mm, S = 150, sc = Math.min(S / (mm.x1 - mm.x0), S / (mm.z1 - mm.z0)), ox = W - S - 18, oy = 18;
+  const mm = G.world.straight ? { x0: -200, x1: 200, z0: me.z - 200, z1: me.z + 200 } : G.world.mm, S = 150, sc = Math.min(S / (mm.x1 - mm.x0), S / (mm.z1 - mm.z0)), ox = W - S - 18, oy = 18;
   const mx = x => ox + (mm.x1 - x) * sc, my = z => oy + (mm.z1 - z) * sc;
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(ox - 8, oy - 8, S + 16, S + 16);
   ctx.lineWidth = 2;
-  if (open) {
+  if (G.world.straight) {
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(mx(RW), oy, mx(-RW) - mx(RW), S);
+  } else if (open) {
     ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.beginPath();
     for (const rx of ROAD_X) { ctx.moveTo(mx(rx), my(OW.z0)); ctx.lineTo(mx(rx), my(OW.z1)); }
     for (const rz of ROAD_Z) { ctx.moveTo(mx(OW.x0), my(rz)); ctx.lineTo(mx(OW.x1), my(rz)); }
     ctx.stroke();
-    ctx.fillStyle = '#' + hex(KC[0]); ctx.beginPath(); ctx.arc(mx(BASE.red[0]), my(BASE.red[1]), 5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#' + hex(KC[1]); ctx.beginPath(); ctx.arc(mx(BASE.blue[0]), my(BASE.blue[1]), 5, 0, 7); ctx.fill();
   } else {
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3; ctx.beginPath();
     for (let i = 0; i <= N; i += 3) { const j = i % N; if (i === 0) ctx.moveTo(mx(tr.cx[j]), my(tr.cz[j])); else ctx.lineTo(mx(tr.cx[j]), my(tr.cz[j])); }
     ctx.closePath(); ctx.stroke();
   }
+  if (G.gm === 'ctf') { const A = anc(); ctx.fillStyle = '#' + hex(KC[0]); ctx.beginPath(); ctx.arc(mx(A.red[0]), my(A.red[1]), 5, 0, 7); ctx.fill(); ctx.fillStyle = '#' + hex(KC[1]); ctx.beginPath(); ctx.arc(mx(A.blue[0]), my(A.blue[1]), 5, 0, 7); ctx.fill(); }
   for (const k of G.karts) {
     if (k.gone || k.out) continue;
     ctx.fillStyle = '#' + hex(KC[kcol(k)]); ctx.beginPath(); ctx.arc(mx(k.x), my(k.z), k === me ? 5 : 3.5, 0, 7); ctx.fill();
@@ -1212,7 +1268,7 @@ function drawHud(now) {
   else if (G.raceT < 1.2) big('GO!', H * .38, '#7dff9a', 120);
   if (G.wrongT > .8) big('⚠ 역주행!', H * .3, '#ff5252', 40);
   if (me.fin && !G.resultOn) big('FINISH!', H * .3, '#fff', 40);
-  if (open) {
+  if (nr) {
     if (me.out) big('💀 탈락! 관전 중', H * .3, '#ff8a80', 36);
     else if (G.gm === 'hot' && me.it) big(`💣 폭탄 보유! ${Math.max(0, me.bt).toFixed(1)}초 · Space로 쏴서 넘기기`, H * .22, '#ff5252', 26);
     else if (G.gm === 'tag' && me.it) big('😈 술래! Space로 쏴서 맞히면 그 사람이 술래', H * .22, '#ff8a80', 24);
@@ -1265,17 +1321,14 @@ document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (NE
 
 G.solo = { map: 0, bots: 5, laps: 3, gm: 'race' };
 function syncSoloUI() {
-  const gm = $('#gmode').value, open = OPEN_GM.has(gm);
-  $('#soloMapWrap').style.display = open ? 'none' : '';
-  $('#openNote').style.display = open ? '' : 'none';
+  const gm = $('#gmode').value, maps = mapsFor(gm);
+  if (!maps.includes(G.solo.map)) G.solo.map = maps[0];
   $('#lapWrap').style.display = gm === 'race' ? '' : 'none';
+  $('#openNote').style.display = 'none';
+  mapPicker($('#soloMaps'), maps, () => G.solo.map, v => { G.solo.map = v; });
 }
 $('#gmode').onchange = syncSoloUI;
-$('#bSolo').onclick = () => {
-  saveME(); syncSoloUI();
-  mapPicker($('#soloMaps'), TRACK_MAPS, () => G.solo.map, v => { G.solo.map = v; });
-  showSec('s-solo');
-};
+$('#bSolo').onclick = () => { saveME(); syncSoloUI(); showSec('s-solo'); };
 $('#bSoloGo').onclick = () => {
   const gm = $('#gmode').value;
   G.solo.gm = gm;
@@ -1299,7 +1352,7 @@ const errMsg = e => `Firestore 연결 실패: ${e.message}. (보안 규칙에서
 const NET = { pid: rid(), room: null, host: false, peers: {}, players: [], active: false, paused: false, mapId: 0, gm: 'race', roomName: '', timers: [], seen: new Set(), polling: false, grace: 0, pollT: null, early: {}, dialing: {}, lastRoomPoll: 0 };
 const STALE = 30000;
 const fresh = p => p.id === NET.pid || Date.now() < NET.grace || Date.now() - p.t < STALE;
-function setRoomGm(gm) { NET.gm = gm; if (OPEN_GM.has(gm)) NET.mapId = 4; else if (NET.mapId === 4) NET.mapId = 0; }
+function setRoomGm(gm) { NET.gm = gm; if (gm === 'race' && NET.mapId > 3) NET.mapId = 0; }
 
 async function listRooms() {
   const r = await fs('GET', 'kartRooms', null, '&pageSize=100'), now = Date.now();
@@ -1415,10 +1468,9 @@ async function poll() {
 
 function renderRoom() {
   if (!NET.active) return;
-  const open = OPEN_GM.has(NET.gm);
   $('#roomTitle').textContent = '대기실 · ' + NET.roomName;
-  $('#lobbyMapWrap').style.display = open ? 'none' : '';
-  if (!open) mapPicker($('#lobbyMaps'), TRACK_MAPS, () => NET.mapId, v => {
+  $('#lobbyMapWrap').style.display = '';
+  mapPicker($('#lobbyMaps'), mapsFor(NET.gm), () => NET.mapId, v => {
     if (!NET.host) return;
     NET.mapId = v; loadMap(v); putRoom('waiting').catch(() => { });
     netSendC(JSON.stringify({ t: 'gm', v: NET.gm, m: NET.mapId }));
